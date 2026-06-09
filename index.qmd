@@ -1,0 +1,401 @@
+---
+title: "Anime data analysis"
+author:
+  - name: "Aleksandra Zec"
+date: 6/9/2026
+editor: visual
+execute: 
+  warning: false
+  message: false
+format:
+  html:
+    df-print: paged
+    code-fold: true
+    code-tools: true
+    code-overflow: scroll
+---
+
+```{r echo=FALSE}
+anime_df <- read.csv("C:/Users/Sanja/Desktop/uni/data prog/Project/anime_dataset.csv", 
+  header=TRUE, sep=",", na.strings="NA", fill=TRUE)
+
+library(tidyverse)
+library(DT)
+```
+
+The following project is an analysis on a dataset that contains information about 30000+ anime titles. The dataset contains attributes taken from the online platform MyAnimeList. It can be found on Kaggle, at the link <https://www.kaggle.com/datasets/dreamtensor/inside-anime-universe>. It tackles what characteristics of the anime are most common in production, which elements influence the rating and popularity of anime, and other similar factors describing how the popularity of anime has changed over time.
+
+## Presentation of the data
+
+To see what the data looks like, we look at it's first ten rows:
+
+```{r}
+options(width = 4000)
+head(anime_df,10)
+```
+
+For each column, we look at its type and number of missing values.
+
+```{r}
+sapply(anime_df, class)
+colSums(is.na(anime_df))
+```
+
+**The data is described by the following attributes:**
+
+-   *mal_id* represents a unique id differentiating all the columns, taken from the MyAnimeList platform.
+-   *title* represents a unique title of every anime
+-   *title_english* represents the title of the anime in english
+-   *title_japanese* represents the title of the anime in japanase
+-   *type* represents the format of the anime (TV, Movie, ...)
+-   *source* represents based on what the anime was created (Original, Manga, ...)
+-   *episodes* represents the number of episodes of the anime
+-   *status* represents the status of the airing of the anime(Finished Airing, Not yet aired, ...)
+-   *airing* represents if anime is airing or not (False, True)
+-   *aired_from* represents when the starting date of the airing of the anime
+-   *aired_to* represents when the ending date of the airing of the anime
+-   *duration* represents the run time of the anime
+-   *rating* represents the rating based on Motion Picture Association film rating system (PG-13, G, ...)
+-   *score* represents the average rating on MyAnimeList platform
+-   *scored_by* represnts the number of people that rated the anime of MyAnimeList platform
+-   *rank* represents the rank based on the average rating on MyAnimeList (score)
+-   *popularity* represents the rank based on the number of members
+-   *members* represents the number of people have added the anime to their lists on MyAnimeList
+-   *favorites* represents the number of people who have added the anime to their favorites on MyAnimeList
+-   *season* represents the season during which the anime was released
+-   *year* represents the year during which the anime was released
+-   *studios* represents a list of the studios that animated the anime
+-   *producers* represents a list of the producers of the anime
+-   *licensors* represents a list of the licensors of the anime
+-   *genres* represents a list of the genres of the anime
+-   *themes* represents a list of the themes of the anime
+-   *demographics* represents a target group for the anime (Shounen, Shoujo, ...)
+-   *synopsis* represents a synopsis of the anime
+-   *image_url* represents a link of the image used on MyAnimeList
+
+## Transformation of data
+
+### Top 10 best rated anime
+
+We look at the ten rows with the minimum value in the *rank* variable to find out which animes have the highest average rating. We choose this variable since, as per MyAnimeList (2023), it is calculated using a weighted average of many factors, like the average score for the anime, number of users giving a score for the anime, minimum number of scored users required to get a calculated score, and the mean score across the entire anime database. This is also the reason we choose not to take the ten anime with the highest *score* variable, as finding the "best rated anime" is much more complex than this. The variable *popularity* is also less appropriate than the chosen *rank*, since it is calculated based on the number of *members* - the number of people who have added this anime to their lists.
+
+```{r}
+anime_df |> 
+  slice_min(n=10, order_by=rank)
+```
+
+### Analysis on anime characteristics
+
+In the following section, the most frequent characteristics of anime are analysed. The tables describe this using the following variables:
+
+-   *count* represents the amount of anime with the characteristic
+-   *avg_score* represents the average *score* of anime with the characteristic, not taking into account NA values
+-   *avg_rank* represents the average *rank* of anime with the characteristic, not taking into account NA values
+
+They are sorted in a decreasing manner based on the variable *count*, but can be sorted based on other variables and orders by clicking on the column names.
+
+#### Anime demographics
+
+Anime is usually targeted at certain demographics, and the following can be found in the dataset:
+
+-   Kids, self-explanatory
+-   Shounen, targeted at a young (teen) male audience
+-   Shojo, targeted at a young (teen) female audience
+-   Seinen, targeted at an adult male audience
+-   Josei, targeted at an adult female audience
+
+```{r}
+anime_df |>
+  filter(!is.na(demographics), demographics != "") |>
+  separate_rows(demographics, sep = "\\|") |>
+  summarise(count = n(), avg_score=mean(score, na.rm=TRUE), avg_rank=mean(rank, na.rm=TRUE), .by = demographics) |>
+  arrange(desc(count))->anime_per_demographics
+
+datatable(anime_per_demographics, rownames = FALSE)
+
+```
+
+We can see that most anime is targeted toward children, and more anime is targeted toward men than women. Also, Shounen has both the highest average score and highest average rank of all the demographics.
+
+#### Anime genres
+
+Anime genres are mostly self explanatory. The genre "Award Winning" was removed from the dataset as it will usually, have higher average score and rank. Also, anime with an R18+ rating are excluded from the ratings (MyAnimeList, 2023), explaining the NaNs in the average rank.
+
+```{r}
+anime_df |>
+  filter(!is.na(genres), genres != "") |>
+  separate_rows(genres, sep = "\\|") |>
+  filter(genres!="Award Winning") |>
+  summarise(count = n(), avg_score=mean(score, na.rm=TRUE), avg_rank=mean(rank, na.rm=TRUE), .by = genres) |>
+  arrange(desc(count))->anime_per_genre
+
+datatable(anime_per_genre, rownames = FALSE)
+```
+
+The most common genre is Comedy, probably since many animes have it as a side genre. The genre with both the highest average score and the best average rank is Suspense, closely followed by Mystery in both categories.
+
+#### Anime themes
+
+Anime themes reveal a lot about the anime's plotline and general concept, and seeing which ones are most common and which ones are best liked could be useful in anime production.
+
+```{r}
+anime_df |>
+  filter(!is.na(themes), themes != "") |>
+  separate_rows(themes, sep = "\\|") |>
+  summarise(count = n(), avg_score=mean(score, na.rm=TRUE), avg_rank=mean(rank, na.rm=TRUE), .by = themes) |>
+  arrange(desc(count))->anime_per_theme
+
+datatable(anime_per_theme, rownames = FALSE)
+```
+
+Most common anime theme by far is Music, which seems highly illogical considering it is also the theme with the lowest average score and the third worst average rank. We can see that the highest average score and the best average ranks belong to the same subset of themes, covering different peaceful and romantic ideas.
+
+#### Anime types
+
+Anime types refer to the format of the anime, and the dataset includes many types like standard TV, Movies, Specials, but also anime-specific formats and even things like anime music videos, commercials and promotional videos. The last three aren't included in the rankings (MyAnimeList, 2023).
+
+```{r}
+anime_df |>
+  filter(!is.na(type), type != "") |>
+  summarise(count = n(), avg_score=mean(score, na.rm=TRUE), avg_rank=mean(rank, na.rm=TRUE), .by=type) |>
+  arrange(desc(count))->anime_per_type
+
+datatable(anime_per_type, rownames = FALSE)
+```
+
+The most common anime type is TV series, and it also has the highest average score. However, the best ranked anime format is Special.
+
+#### Anime ratings
+
+By ratings, we mean ratings based on the Motion Picture Association film rating system. How "graphic" should the content of the anime be to be as successful as possible?
+
+```{r}
+anime_df |>
+  filter(!is.na(rating), rating != "") |>
+  summarise(count = n(), avg_score=mean(score, na.rm=TRUE), avg_rank=mean(rank, na.rm=TRUE), .by=rating) |>
+  arrange(desc(count))->anime_per_rating
+
+datatable(anime_per_rating, rownames = FALSE)
+```
+
+We can see that most anime are suited for either PG-13 (Teens 13 or older) or G (all ages) audiences, however, the rating with the highest average score and the best average rank is R-17+ (violence & profanity). Perhaps this is since the anime is able to tackle more serious themes and peak the interest of viewers in a more complex manner.
+
+#### Season of release
+
+Though seemingly irrelevant, the season of release of the anime could impact the success of the anime and tell us more about how the audience digests anime content during different times of the year.
+
+```{r}
+anime_df |> 
+  filter(!is.na(season), season!="") |>
+  summarise(count = n(), avg_score=mean(score, na.rm=TRUE), avg_rank=mean(rank, na.rm=TRUE), .by=season) |>
+  arrange(desc(avg_score))->anime_per_season
+
+datatable(anime_per_season, rownames = FALSE)
+```
+
+The most common season of release is spring, followed closely by fall. Fall is also the season with the highest average score, though we can see that there isn't much variance in the average scores of the anime released in different seasons. Interistingly enough, the order of seasons based on average rank is same to that based on the average score, though the difference between the scores is larger.
+
+### Analysis on anime studios
+
+Anime studio refers to a company producing the animated media - they create the anime from idea to final product, working on the animation, story, art, designs, translations, voice acting and directing. They own the rights to the anime. In our dataset, there are 1374 distinct anime studios.
+
+#### Average rating and rank of anime
+
+Firstly, we'd like to know which anime studios are the most successful - in the sense that their anime releases are best rated and/or ranked.
+
+```{r}
+anime_df |>
+  separate_rows(studios, sep = "\\|") |>
+  summarise(avg_score = mean(score, na.rm=TRUE), avg_rank = mean(rank, na.rm=TRUE), .by=studios) |>
+  arrange(desc(avg_score))->anime_studios
+
+datatable(anime_studios, rownames = FALSE)
+```
+
+The highest average score belongs to the studio "K-Factory" with an average score of 8.4. The best ranked anime studio is "Studio Chromato", with an average rank of 170.
+
+#### Average number of episodes in TV anime
+
+This is an interesting statistic that lets us know what "style" the anime studio creating TV series anime has (such a statistic doesn't make sense for other *types* of anime). Perhaps they have some successful longlasting anime that they focus on and release lots of episodes of, or they focus on releasing more anime, but of shorter length.
+
+```{r}
+anime_df |>
+  filter(type=="TV") |>
+  separate_rows(studios, sep = "\\|") |>
+  summarise(avg_episodes = mean(episodes, na.rm=TRUE), .by=studios) |>
+  arrange(desc(avg_episodes))
+```
+
+The anime studio "Three-d" has the most average episodes by far - it has three times more average episodes than the next highest value belonging to the studio "ph Studio". There is quite a few studios on which there is no data about the number of episodes they've released, as seen by the NaN values. The lowest average number of episodes is tied between three studios - "qmotri", "MontBlanc Pictures" and "Anpro", having an average of only three episodes per anime series.
+
+#### Average airing time (in weeks) of TV anime
+
+Average airing time also reveals quite a lot about the "style" of the studio - it shows whether the studio releases anime in the classical manner - weekly airing of episodes on TV, or if it perhaps takes the modern approach of releasing all the episodes at once, be it to streaming platforms or physical releases (like Blu-ray).
+
+```{r}
+anime_df |>
+  filter(type=="TV") |>
+  mutate(airing_time=difftime(ymd(aired_to), ymd(aired_from), units="weeks")) |>
+  filter(airing_time>0) |>
+  separate_rows(studios, sep = "\\|") |>
+  summarise(avg_airing_time=mean(airing_time, na.rm=TRUE),.by=studios) |>
+  arrange(desc(avg_airing_time))
+```
+
+The highest average airing time of anime belongs to the studio "SEK Studios" with 678 weeks, while the lowest average airing time of anime belongs to the studio "Watanabe Promotion", with 0.71 weeks.
+
+## Exploratory data analysis
+
+### The amount of anime created over the years
+
+We are interested to know how the amount of anime created over the years has changed - it shows the changes in the popularity, the growth of the industry, the spread to worldwide audiences, etc.
+
+We exclude anime that haven't been aired yet, to ensure we aren't assuming the amount of anime that will come out in the future, as well as anime that has come out this year, since it is not yet done.
+
+```{r}
+anime_df |> 
+  filter(!is.na(year), year<2026) |> 
+  summarise(count=n(), .by=year) -> anime_by_years
+ggplot(anime_by_years, aes(x=year, y=count)) +
+  geom_line(color="#ff42b6ff")
+```
+
+We can see that the amount of anime created has grown greatly over the years, with large jumps in popularity from the 2000s. It's peak is in the year 2025, so we could assume that anime has never been more popular than now - and the demand for more anime will keep growing.
+
+### Piechart of anime sources
+
+We care to see what sources anime comes from, what type of media has been reused to create anime, or if the anime's story was originally written for this media format. For this purpose, we remove the anime with value "Unknown" in the source column, since they don't contribute to the piechart in a meaningful way.
+
+```{r}
+anime_df |>
+  filter(!is.na(source), source!="Unknown") |>
+  summarise(count=n(), .by=source) |>
+  arrange(desc(count))-> anime_by_source
+
+ggplot(anime_by_source, aes(x="", y=count, fill=source)) +
+  geom_bar(stat="identity", width=1, color="white") +
+  coord_polar("y", start=0) +
+  theme_void()
+```
+
+By this graph, we can see that almost half of anime was "Original", meaning that the story and plot was created for the purpose of creating the anime itself. Almost a quarter of anime is created based on "Manga", a type of graphic novels or comics originating from Japan. The rest of the anime have various different sources.
+
+### Histogram showing the distribution of the variable score
+
+As the scores of the anime are taken from the online platform MyAnimeList, it rises the question if the users rate the anime in an objective and critical manner, or if they might be biased in rating anime, giving extremely high scores to their favorites and extremely low scores to the other anime.
+
+For the histogram, we choose the bin size of 0.5, as it is appropriate for anime scores distributed between 0 and 10.
+
+```{r}
+anime_df |>
+  ggplot( aes(x=score)) +
+    geom_histogram(mapping = aes(y = ..density..),binwidth=0.5, fill="#ff42b6ff", color="#e9ecef", alpha=0.9) +
+    geom_function(
+    fun = dnorm,
+    args = list(
+      mean = mean(anime_df$score, na.rm = TRUE),
+      sd = sd(anime_df$score, na.rm = TRUE)
+    ),
+    color = "#000000ff"
+  )
+```
+
+The resulting histogram shows a normal distribution of values of the variable *score*. It is skewed to the left a little. There aren't many outliers. Most anime have a score in between 5.0 and 7.5.
+
+### Dendrogram of Anime Genres by Average Rating
+
+The genres of anime have a lot of variance in their average ratings, so it's appropriate to compare them using a dendrogram. Visualizing using a dendrogram allows us to see groupings - there is little variance in the average ratings inside the group, and larger differences between the groups.
+
+```{r}
+library(ggdendro)
+library(ggplot2)
+
+genre_matrix <- as.matrix(anime_per_genre$avg_score)
+rownames(genre_matrix) <- anime_per_genre$genres
+hc <- hclust(dist(genre_matrix))
+
+ggdendrogram(hc, segments = TRUE, labels = TRUE, rotate = TRUE) +
+  labs(title = "Dendrogram of Anime Genres by Average Rating",
+       x = "Genres",
+       y = "Distance")
+```
+
+### Heatmap of anime genres and different scorings
+
+We are also interested in seeing the variances between different variables describing the popularity and quality of different anime genres, which can be done using a heatmap.
+
+In this heatmap, the following attributes were included:
+
+-   *scr* refering to the average *score* of the genre (showing how well received the genre is)
+-   *scr_by* refering to the average *scored_by* of the genre (showing how popular the genre is)
+-   *favs* refering to the average *favorites* of the genre (indicating the fans deeper connection to the genre)
+-   *mems* refering to the average *members* of the genre (indicating popularity of the genre in a different manner, more likely to recommend and talk about)
+
+The colors of the heatmap can be interpreted as follows: the pinker the cell, the lower the value; the greener the cell, the higher the value.
+
+```{r}
+anime_df |> 
+  filter(!is.na(genres), genres!="") |>
+  separate_rows(genres, sep = "\\|") |>
+  filter(genres!="Award Winning") |>
+  summarise(scr=mean(score, na.rm=TRUE), scr_by=mean(scored_by, na.rm=TRUE) ,favs=mean(favorites, na.rm=TRUE), mems=mean(members, na.rm=TRUE), .by=genres) -> anime_by_genres
+data <- as.matrix(anime_by_genres[, -1]) 
+rownames(data) <- anime_by_genres$genres 
+library(RColorBrewer)
+coul <- colorRampPalette(brewer.pal(8, "PiYG"))(25)
+heatmap(data, Colv = NA, Rowv = NA, scale="column", col = coul)
+```
+
+We can see that the first six genres listed are almost completely pink, meaning that they are the least well received anime genres on all fronts. Suspense is completely green in all four categories, meaning that it is well received and extremely popular. The rest of the genres are neither extremely liked nor disliked - they vary only slightly in reception.
+
+### Most common words in the synopses of the anime
+
+Since the synopses of the anime are long and complex, explaining the specifics of the anime's plot, it is an interesting experiment to build a wordcloud from all of them to find out the most common words. These go even deeper to describe the already very specific themes and genres each anime is described by. The wordcloud was built as per Céline Vdr, 2019. Other than the usual stopwords provided in the "tm" library, I added custom stopwords to be removed from the most common words list. These include artifacts found in the dataset, some words I thought didn't describe enough about the synopsis and were simply connectors, etc. I limited the wordcloud to the top 200 most common words.
+
+We interpret the wordcloud as follows: the bigger the word, the more common it is in the synopses.
+
+```{r}
+library(tm)
+library(wordcloud2) 
+
+custom_stopwords <- c("written", "mal", "by", "rewrite", "however", "also", "this", "that", "these", "those", "can", "will", "source", "upon", "even", "nhks", "series", "yet","anidb")
+
+synopsis_list<-anime_df$synopsis
+docs<-Corpus(VectorSource(synopsis_list))
+
+docs <- docs |>
+  tm_map(removeNumbers) |>
+  tm_map(removePunctuation) |>
+  tm_map(stripWhitespace)
+docs <- tm_map(docs, content_transformer(tolower))
+all_stopwords <- c(stopwords("english"), custom_stopwords)
+docs <- tm_map(docs, removeWords, all_stopwords)
+dtm <- TermDocumentMatrix(docs) 
+matrix <- as.matrix(dtm) 
+words <- sort(rowSums(matrix),decreasing=TRUE) 
+df <- data.frame(word = names(words),freq=words)
+
+wordcloud2(slice_max(df, order_by=freq, n=200), size=0.6, color='random-dark')
+```
+
+We notice that the most common words on the wordcloud line up with the most common themes from the previous chapter of analysis - for an example music is both the most common theme in anime and one of the most common words in the synopses of anime.
+
+## Interpretation / Conclusion
+
+This analysis of over 30000 anime titles from MyAnimeList has revealed several meaningful insights about the anime industry, audience preferences, and the evolution of this medium over time.
+
+Our analysis revealed that while Comedy is the most common genre and Music the most common theme, Suspense achieves the highest ratings, with R-17+ content and Shounen demographics resonating most strongly with audiences. Studio approaches vary dramatically, with some studios averaging 1605 episodes per series while others average just three. Average airing times range from nearly 13 years to only five days. Anime production has grown exponentially, peaking in 2025 with scores normally distributed between 5.0 and 7.5. Nearly half of all anime are created from original concepts, followed by manga adaptations being a quarter of the anime origins. Overall, Suspense stands as the most consistently well-received genre across all metrics, with synopses confirming music, school, and love as prevalent themes.
+
+The project was limited by missing data in several key variables. Future work could explore correlation analyses between studio characteristics and success metrics, sentiment analysis of synopses, or predictive modeling for anime ratings based on genre combinations.
+
+In summary, this project identified the characteristics that distinguish highly-rated anime from the rest - suspenseful narratives, mature ratings, and original concepts tend to resonate most strongly with audiences. As anime continues its global expansion, these insights may prove valuable for producers, studios, and streaming platforms seeking to understand what drives viewer engagement in this medium.
+
+## References
+
+Mubeen (2026, May). Inside Anime World, Version 1. Retrieved May 10, 2026 from <https://www.kaggle.com/datasets/dreamtensor/inside-anime-universe>
+
+Holtz, Y. (2026, May). The R Graph Gallery. <https://r-graph-gallery.com/>
+
+MyAnimeList (2023, May). How are MyAnimeList scores calculated? <https://myanimelist.net/info.php?go=topanime>
+
+Vdr, C. (2019, Oct). How to Generate Word Clouds in R. Medium. <https://medium.com/data-science/create-a-word-cloud-with-r-bde3e7422e8a>
